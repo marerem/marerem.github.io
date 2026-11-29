@@ -4,6 +4,9 @@ import { AnimatePresence, motion } from 'motion/react'
 import { WORK_EXPERIENCE, SOCIAL_LINKS, PHOTOS } from './data'
 import { siteConfig } from '@/site.config'
 import { PhotoStack } from '@/components/ui/photo-stack'
+import Link from 'next/link'
+
+const INLINE_LINK = 'text-[var(--text)] underline decoration-[var(--line2)] underline-offset-4 hover:decoration-[var(--text)]'
 
 // renders "[label](url)" segments of a highlight as links
 function WithLinks({ text }: { text: string }) {
@@ -107,13 +110,17 @@ export default function Personal() {
 
       <div className="space-y-4 text-[15px] leading-relaxed text-[var(--muted)]">
         <p className="text-lg text-[var(--text)]">
-          Hi, I&apos;m Mariia, and this is my cat Juni. Welcome to our little corner of the internet.
+          Hi, I&apos;m Mariia, and this is my cat Juni. Welcome to our corner.
         </p>
         <p>
-          I&apos;m a full-stack ML engineer, from model to interface, or at least someone always trying to become a better one.
-          I&apos;m curious about both the fundamentals and the latest trends, and I love figuring
-          out how new ideas can solve real, existing problems. I get interested in things very
-          easily, which keeps me learning every day (and keeps 100+ tabs open in my browser).
+          I work as an ML engineer, from the model to the interface. I enjoy learning how things work
+          and trying new ideas on real problems. I get curious about almost everything, which is
+          great for learning and not so great for my browser tabs.
+        </p>
+        <p>
+          Make yourself at home: scroll down for my experience, see what I&apos;ve built in{' '}
+          <Link href="/work" className={INLINE_LINK}>work</Link>, and read what I&apos;m learning along the way
+          on the <Link href="/blog" className={INLINE_LINK}>blog</Link>.
         </p>
       </div>
 

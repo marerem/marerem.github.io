@@ -1,0 +1,209 @@
+import { BlogArticle } from '@/components/ui/blog-article'
+import { ContextScale } from '@/components/viz/context-scale'
+import { FocusedVsFullChart } from '@/components/viz/rot-charts'
+import { ContextBuildUp } from '@/components/viz/context-buildup'
+import { AttentionHead } from '@/components/viz/attention-head'
+import { PoisoningTimeline, DistractionChart, ToolConfusion } from '@/components/viz/context-failures'
+import { WindowGrowth } from '@/components/viz/window-growth'
+
+export const metadata = {
+  title: 'Does Context Size Matter, or Does It Just Rot?',
+  description:
+    'Context windows grew from 2K tokens to 1M, and models still lose the plot. What context rot is, and how context engineering keeps agents reliable.',
+  alternates: {
+    canonical: '/blog/context-window-vs-context-rot',
+  },
+}
+
+<BlogArticle>
+
+# Does Context Size Matter, or Does It Just Rot?
+
+<div style={{display: 'flex', gap: '16px', alignItems: 'center', marginBottom: '24px', flexWrap: 'wrap'}}>
+  <span style={{display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '4px 12px', borderRadius: '99px', border: '1px solid var(--line)', background: 'var(--card)', fontSize: '13px', color: 'var(--muted)', fontFamily: 'ui-monospace, monospace'}}>
+    ~11 min read
+  </span>
+  <span style={{display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '4px 12px', borderRadius: '99px', border: '1px solid var(--line)', background: 'var(--card)', fontSize: '13px', color: 'var(--muted)', fontFamily: 'ui-monospace, monospace'}}>
+    measured in Gatsbys
+  </span>
+</div>
+
+Context windows started at a few thousand tokens. Today DeepSeek, Claude Opus and Gemini each take about a million.
+
+That sounds great. More information, more instructions, more for the model to work with. With that much room, long-running tasks should get much better, right?
+
+Then a study of 18 models showed them getting less reliable as the context grew. The problem now has a name: **context rot**.
+
+## One Gatsby = 72K tokens
+
+A token is a small piece of text, often a short word. A model's context window is how many tokens it can see at one time.
+
+Numbers like "1M tokens" are hard to picture, so let's count in books. The whole novel *The Great Gatsby* is about 72K tokens. So a 72K window can hold that one book, and we'll call that size **one Gatsby**. A 1M window holds about 14 of them.
+
+Here's how big windows have become. The small ones almost vanish, so press log to see them better, and hover over a row to see its size in Gatsbys.
+
+<ContextScale />
+
+Now four models you may know:
+
+- **Ollama** runs on your own machine, so its window depends on your graphics card memory (VRAM). On a typical laptop, that's 4K tokens, under a tenth of a Gatsby. If your prompt is longer, it can quietly cut it.
+- **DeepSeek V4** gives everyone 1M tokens, about 14 Gatsbys. But on a test of finding facts in long conversations, its score falls from above 82% at 256K tokens to 59% at 1M.
+- **Claude Opus 5.5** also has 1M, but size alone tells you little. On that kind of test at 1M, the older Opus 4.6 scored 76% and Sonnet 4.5 scored 18.5%.
+- **Gemini** offered 2M back in 2024, but its flagship today is back at about 1M.
+
+As Hugging Face put it: "A 1M context window is just capacity, not performance."
+
+## Meanwhile, the context is rotting
+
+Chroma tested this by asking models the same questions twice. The first time, the model saw only the relevant part of a chat. The second time, it saw the whole chat history. The answer was in there both times.
+
+Read the first row like this: Claude Opus 4 got 92% right with only the relevant part, and just 38% right with the whole history. More text, worse answers.
+
+<FocusedVsFullChart />
+
+Strange but true: in another test, researchers hid one fact inside a long essay. When they mixed up the essay's sentences into a random order, models found the fact more often: in one setup, the average across all 18 models rose from 78% to 87%.
+
+So why did mixing help? Chroma found the effect but didn't prove the cause, so these are my best guesses:
+
+- **The fact stands out more.** In a good essay, every sentence connects to its neighbours, so the hidden fact blends in. In mixed-up text, nothing connects, so that sentence is less hidden.
+- **There's less competition for attention.** Sentences in a good essay are related and pull attention toward each other. Mixed up, those links weaken, leaving more attention for the fact. More on attention in a moment.
+
+Why does this happen? People still disagree. "Length" means how much text is in the window. "Junk" means the parts of that text that have nothing to do with the question. So is the model struggling because there's a lot of text, or because a lot of it is unrelated?
+
+One 2026 paper points to junk: when researchers removed only the unrelated parts, the models mostly did just as well or better. But Anthropic says its newer models, Opus 4.6 and Sonnet 4.6, stay accurate even at 1M tokens.
+
+So stop asking "how much fits?" and ask "what should the model see right now?" That's **context engineering**: as Andrej Karpathy puts it, filling the window "with just the right information for the next step."
+
+## Meet the migration agent
+
+Here's a real example: I want to migrate data from one database to another, and I hand the job to an agent. What goes into its window?
+
+First, the system prompt: how the agent behaves in general. It could be small, or it could get quite big:
+
+<pre>{`You are a migration agent. You move data from one database to another.
+- Never delete or overwrite data in the source.
+- Work in small batches, and validate each one.
+- If you are unsure about a mapping, stop and ask.`}</pre>
+
+One warning: a prompt is a request, not a guardrail. "Never delete" also belongs in read-only credentials.
+
+Next comes `AGENTS.md`, which says how this exact project is built. Then the tools and skills it can call, the logs of what it has run, and the error messages. Then the biggest of all: schemas, data and file contents. And on top, maybe a tiny note: "Do not bother writing retry code."
+
+<ContextBuildUp />
+
+And that's only one moment. The window keeps extending with every iteration, because each tool call adds its result to everything that was already there. Flip the switch to see an agent that decides what stays at each step:
+
+<WindowGrowth caseId="normal" />
+
+## Attention is the real budget
+
+All of that fits in the window. But fitting in isn't the same as being noticed.
+
+Here's what happens inside. An **attention head** looks at every token in the window and gives each one a score for how useful it looks right now. Then it turns those scores into shares that always add up to 100%.
+
+That's the **attention budget**: however many tokens are in the window, there's only ever 100% to hand out.
+
+Say the model is deciding whether to write retry code. The word "retry" in our note scores high, so its line is thick. Now add more tokens:
+
+<AttentionHead />
+
+The score for "retry" never changes. It just gets a smaller share, because more tokens are competing for the same 100%.
+
+So our note is still in the window, but now it's easy to miss, and the agent may write the retry code anyway.
+
+A bigger window gives you more room. It doesn't give you more attention.
+
+## Four ways it goes wrong, and how to fix each one
+
+Limited attention is one problem, but what's in the window matters too. An agent can trust a bad line, get lost in its own notes, pick the wrong tool, or get stuck between two versions of the truth. Drew Breunig gave these four failures their names, and each one has a fix.
+
+Keep in mind that poisoning and clash are about bad content, not size: even a small window can have them, so in their charts, watch the problem layer rather than the height.
+
+### Context poisoning: one bad line becomes the truth
+
+The agent can't reach the machine. Permission denied. But it writes down "the orders table is empty", and from then on the model treats that as ground truth.
+
+<PoisoningTimeline />
+
+**The fix: validate before you write it down.** A claim doesn't reach the notes until a real check has run:
+
+```python
+def save_note(claim, check):
+    try:
+        verified = check()
+    except (PermissionError, ConnectionError, TimeoutError) as error:
+        notes.append(f"UNKNOWN: {claim} (could not check: {error})")
+        return
+    notes.append(f"VERIFIED: {claim}" if verified else f"FALSE: {claim}")
+
+save_note("the orders table is empty", lambda: count_rows("orders") == 0)
+```
+
+A failed check now enters the window as "UNKNOWN", not as a fact, and real bugs still crash loudly. Flip the switch to see what that does to the run:
+
+<WindowGrowth caseId="poisoning" />
+
+### Context distraction: the agent reads its own diary
+
+Agents love writing `PLAN.md`, `PROGRESS.md` and `DECISIONS.md`. When those files take over the context, the agent stops doing the next thing and goes over its own decisions again and again.
+
+<DistractionChart />
+
+Twelve batches done, twenty-eight to go, and a beautifully documented plan.
+
+**The fix: compact it and move it out.** Summarize the files, even the summaries if they pile up, and move the originals out of the window, where the agent can still open them. Summaries can carry poison too, so compact only what's verified. With the fix, the window turns into a sawtooth:
+
+<WindowGrowth caseId="distraction" />
+
+### Context confusion: too many tools
+
+In one study, a small model failed a query when given 46 tools, and passed it with 19. Should our agent use `load_batch`, `load_rows`, `bulk_insert` or `insert_batch`?
+
+<ToolConfusion />
+
+**The fix: curate the tools.** A migration agent doesn't need 46 tools. To load a batch, it needs maybe five. `send_slack` can wait. Set the toolbox per agent or phase, because swapping tools mid-run can break your prompt cache. The window starts smaller, and it stays clean:
+
+<WindowGrowth caseId="confusion" />
+
+### Context clash: two truths in one window
+
+<pre>{`Step 8, notes:  Retry code was not done.
+Step 14, log:   load_batch now retries 3 times.`}</pre>
+
+Both look official, and nothing says which one is still true.
+
+**The fix: prune, or start a fresh window.** Delete the old version as soon as a new one arrives. If the window is too tangled, start a new one, carry over only what you've verified, and leave the poison behind. Watch iteration 6:
+
+<WindowGrowth caseId="clash" />
+
+## Does it actually work?
+
+In one study of long search tasks, agents that kept everything got about 35% right on the BrowseComp benchmark. Managing the context lifted that to between 42% and 54%, depending on the model and method.
+
+The costs are real: about twice the tool calls, and some runs just hit their turn limit. So measure it: log what the model saw at each step, and run evals at the fill level you actually hit.
+
+## What other people are using
+
+These four fixes aren't the only way. Here are a few other approaches worth stealing, though I haven't tested them all:
+
+- **Small habits, from Reddit.** Claude Code threads keep repeating the same advice: a short `CLAUDE.md`, lots of small fresh sessions, and filtering tool output before it reaches the model.
+- **Frequent intentional compaction.** [HumanLayer](https://github.com/humanlayer/advanced-context-engineering-for-coding-agents) splits work into research, plan and implement, and keeps the window 40% to 60% full.
+- **Own your context window.** It's a whole principle in [12-Factor Agents](https://github.com/humanlayer/12-factor-agents).
+- **Keep tool output out.** [context-mode](https://github.com/mksglu/context-mode) keeps tool output out of the window and lets the agent search it instead.
+- **Send a map, not the whole repo.** [Aider](https://aider.chat/docs/repomap.html) sends a ranked map of your code, with a default budget of 1K tokens.
+- **Give memory its own home.** [Mem0](https://github.com/mem0ai/mem0), [Letta](https://github.com/letta-ai/letta) and [Graphiti](https://github.com/getzep/graphiti) store it outside the window, and [Beads](https://github.com/gastownhall/beads) uses an issue tracker built for agents.
+- **Keep reading.** [Agent Skills for Context Engineering](https://github.com/muratcankoylan/Agent-Skills-for-Context-Engineering) and [awesome-context-engineering](https://github.com/yzfly/awesome-context-engineering) collect plenty more.
+
+A context window is a desk. For years, buying a bigger desk really did make us better at the job. But nobody has ever found their keys faster because the pile got bigger.
+
+Clear the desk before every step.
+
+**So, which context engineering are you using?** Compaction, notes, sub-agents, fresh windows, or just hoping the window is big enough? [Tell me on LinkedIn](https://www.linkedin.com/in/mariia-eremina).
+
+---
+
+*Numbers checked in November 2026. Long-context scores are vendor-reported, the rot chart uses 2025 models, and the migration agent comes from a real task, with illustrative details and token counts.*
+
+**Sources:** [Chroma: Context Rot](https://www.trychroma.com/research/context-rot) · [Xia et al. 2026](https://arxiv.org/abs/2606.29718) · [How Contexts Fail](https://www.dbreunig.com/2025/06/22/how-contexts-fail-and-how-to-fix-them.html) · [Arjmandi 2026](https://arxiv.org/abs/2608.03297) · [Claude 1M context](https://claude.com/blog/1m-context-ga) · [Less is More](https://arxiv.org/abs/2411.15399) · [Manus: lessons learned](https://manus.im/blog/Context-Engineering-for-AI-Agents-Lessons-from-Building-Manus) · [Anthropic: context engineering](https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents) · [Karpathy's definition](https://the-decoder.com/shopify-ceo-and-ex-openai-researcher-agree-that-context-engineering-beats-prompt-engineering/) · [Anthropic's Gatsby test](https://www.anthropic.com/news/100k-context-windows) · [Ollama docs](https://docs.ollama.com/context-length) · [Ollama issue #10368](https://github.com/ollama/ollama/issues/10368) · [DeepSeek V4](https://api-docs.deepseek.com/news/news260424/) · [Hugging Face on DeepSeek V4](https://huggingface.co/blog/deepseekv4) · [Opus 4.6 launch](https://www.anthropic.com/news/claude-opus-4-6) · [Claude models](https://platform.claude.com/docs/en/models/overview) · [Gemini 4 Argon](https://aistudio.google.com/docs/models/gemini-4-argon) · [Gemini 2M window](https://developers.googleblog.com/en/new-features-for-the-gemini-api-and-google-ai-studio/) · [Context window timeline](https://hidekazu-konishi.com/entry/llm_context_window_growth_timeline.html)
+
+</BlogArticle>

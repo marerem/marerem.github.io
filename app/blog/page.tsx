@@ -33,7 +33,7 @@ export default function BlogPage() {
         className="mt-10"
       >
         <motion.p variants={VARIANTS_ITEM} className="mb-12 max-w-[600px] text-[15px] leading-relaxed text-[var(--muted)]">
-          Together with my co-author Juni (officially my supervisor), I keep this small blog of
+          Together with my co-author Juni, I keep this small blog of
           ideas and discussions. If something here sparks your
           interest, or you have something to say or add,{' '}
           <a href={siteConfig.socialLinks.find((l) => l.label === 'LinkedIn')?.link} target="_blank" rel="noopener noreferrer" className="text-[var(--text)] underline decoration-[var(--line2)] underline-offset-4 hover:decoration-[var(--text)]">my DMs are always open</a>.

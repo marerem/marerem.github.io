@@ -255,6 +255,13 @@ export const siteConfig = {
 
   blogPosts: [
     {
+      title: 'Does Context Size Matter, or Does It Just Rot?',
+      description:
+        'Context windows grew from 2K tokens to 1M, and models still lose the plot. What context rot is, and how context engineering keeps agents reliable.',
+      link: '/blog/context-window-vs-context-rot',
+      uid: 'blog-4',
+    },
+    {
       title: 'Self-Hosting LLMs from TypeScript',
       description:
         'Deploy your own model with vLLM, connect it from a TypeScript app, and skip the API bills.',
